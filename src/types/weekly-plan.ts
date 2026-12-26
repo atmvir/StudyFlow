@@ -26,5 +26,8 @@ export interface WeeklyPlan {
   schemaVersion: 1;
   weekId: string;
   weekTitle: string;
+  /** Inclusive local calendar dates, Saturday through Friday. */
+  weekStartDate?: string;
+  weekEndDate?: string;
   days: PlannedDay[];
 }
