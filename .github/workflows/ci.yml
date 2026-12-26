@@ -21,8 +21,8 @@ jobs:
           node-version: 20
       - name: Generate and repair npm lockfile
         run: |
-          npm install --package-lock-only --ignore-scripts
-          npm audit fix --package-lock-only --ignore-scripts || true
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          timeout 120s npm audit fix --package-lock-only --ignore-scripts --no-fund || true
       - name: Persist lockfile on main
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
