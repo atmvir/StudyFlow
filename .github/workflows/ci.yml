@@ -118,6 +118,24 @@ jobs:
       - name: Build debug APK
         working-directory: android
         run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - name: Android emulator install and launch smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            adb shell monkey -p com.atmvir.studyflow -c android.intent.category.LAUNCHER 1
+            sleep 20
+            adb shell pidof com.atmvir.studyflow
+            adb logcat -d -t 3000 > studyflow-emulator-logcat.txt
+            if grep -E "FATAL EXCEPTION.*com.atmvir.studyflow|Process: com.atmvir.studyflow" studyflow-emulator-logcat.txt; then
+              echo "StudyFlow crashed during emulator startup"
+              exit 1
+            fi
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
