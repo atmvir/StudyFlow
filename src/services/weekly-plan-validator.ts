@@ -27,6 +27,24 @@ export function validateWeeklyPlan(input: unknown): ValidationResult {
   if (input.schemaVersion !== 1) errors.push("schemaVersion باید برابر 1 باشد.");
   if (!isNonEmptyString(input.weekId)) errors.push("weekId باید یک رشته غیرخالی باشد.");
   if (!isNonEmptyString(input.weekTitle)) errors.push("weekTitle باید یک رشته غیرخالی باشد.");
+  const startDate = input.weekStartDate;
+  const endDate = input.weekEndDate;
+  const validDate = (value: unknown): value is string =>
+    typeof value === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(value) &&
+    !Number.isNaN(Date.parse(value + "T00:00:00Z")) &&
+    new Date(value + "T00:00:00Z").toISOString().slice(0, 10) === value;
+  if ((startDate === undefined) !== (endDate === undefined)) {
+    errors.push("weekStartDate و weekEndDate باید با هم وارد شوند.");
+  } else if (startDate !== undefined && endDate !== undefined) {
+    if (!validDate(startDate) || !validDate(endDate)) {
+      errors.push("تاریخ شروع و پایان باید با قالب YYYY-MM-DD معتبر باشند.");
+    } else {
+      const span = (Date.parse(endDate + "T00:00:00Z") - Date.parse(startDate + "T00:00:00Z")) / 86400000;
+      if (span !== 6) errors.push("بازه برنامه باید دقیقاً ۷ روز، از شنبه تا جمعه، باشد.");
+      const startDay = new Date(startDate + "T00:00:00Z").getUTCDay();
+      if (startDay !== 6) errors.push("weekStartDate باید تاریخ شنبه باشد.");
+    }
+  }
   if (!Array.isArray(input.days)) errors.push("days باید آرایه باشد.");
 
   const seenDays = new Set<string>();
@@ -112,6 +130,9 @@ export function validateWeeklyPlan(input: unknown): ValidationResult {
       schemaVersion: 1,
       weekId: input.weekId as string,
       weekTitle: input.weekTitle as string,
+      ...(typeof startDate === "string" && typeof endDate === "string"
+        ? { weekStartDate: startDate, weekEndDate: endDate }
+        : {}),
       days
     },
     errors: []
