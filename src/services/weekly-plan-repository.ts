@@ -1,5 +1,6 @@
 import { getDatabase } from "../database/database";
 import type { WeeklyPlan, Weekday } from "../types/weekly-plan";
+import { selectActiveWeeklyPlan } from "./weekly-plan-selection";
 
 export interface TodayTask {
   taskKey: string;
@@ -87,52 +88,17 @@ export async function listWeeklyPlans(): Promise<Array<{
   }));
 }
 
-export interface ActiveWeeklyPlan {
-  weekId: string;
-  weekTitle: string;
-  weekStartDate: string | null;
-  weekEndDate: string | null;
-}
-
-export function getLocalDateKey(date = new Date()): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-export async function getActiveWeeklyPlan(date = new Date()): Promise<ActiveWeeklyPlan | null> {
+export async function getActiveWeeklyPlan(date = new Date()) {
   const db = await getDatabase();
-  const today = getLocalDateKey(date);
-  const matches = await db.getAllAsync<{
-    week_id: string; week_title: string; week_start_date: string | null; week_end_date: string | null;
+  const plans = await db.getAllAsync<{
+    week_id: string;
+    week_title: string;
+    week_start_date: string | null;
+    week_end_date: string | null;
   }>(
-    `SELECT week_id, week_title, week_start_date, week_end_date
-     FROM weekly_plans
-     WHERE week_start_date IS NOT NULL AND week_end_date IS NOT NULL
-       AND week_start_date <= ? AND week_end_date >= ?
-     ORDER BY week_start_date DESC`,
-    [today, today]
+    "SELECT week_id, week_title, week_start_date, week_end_date FROM weekly_plans"
   );
-  if (matches.length > 1) {
-    throw new Error("بازه تاریخ چند برنامه با هم تداخل دارد؛ تاریخ برنامه‌ها را اصلاح کن.");
-  }
-  if (matches.length === 1) {
-    const row = matches[0];
-    return { weekId: row.week_id, weekTitle: row.week_title,
-      weekStartDate: row.week_start_date, weekEndDate: row.week_end_date };
-  }
-
-  // Backward compatibility: a single old plan can still be used until dates are added.
-  const allPlans = await db.getAllAsync<{
-    week_id: string; week_title: string; week_start_date: string | null; week_end_date: string | null;
-  }>("SELECT week_id, week_title, week_start_date, week_end_date FROM weekly_plans");
-  if (allPlans.length === 1 && !allPlans[0].week_start_date && !allPlans[0].week_end_date) {
-    const row = allPlans[0];
-    return { weekId: row.week_id, weekTitle: row.week_title,
-      weekStartDate: null, weekEndDate: null };
-  }
-  return null;
+  return selectActiveWeeklyPlan(plans, date);
 }
 
 export async function getTasksForDay(dayId: Weekday): Promise<TodayTask[]> {
