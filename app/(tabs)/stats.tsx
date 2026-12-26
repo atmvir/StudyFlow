@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View, type DimensionValue } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { getWeeklyStudyStats, type WeeklyStudyStats } from "../../src/services/stats-repository";
 import type { Weekday } from "../../src/types/weekly-plan";
@@ -12,6 +12,11 @@ const labels: Record<Weekday, string> = {
 function hours(minutes: number): string {
   const value = minutes / 60;
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
+}
+
+function percentageWidth(value: number): DimensionValue {
+  const clamped = Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
+  return `${clamped}%`;
 }
 
 export default function StatsScreen() {
@@ -58,7 +63,7 @@ export default function StatsScreen() {
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>پیشرفت کلی</Text>
-          <View style={styles.progressTrack}><View style={[styles.progressFill, { width: completion + "%" }]} /></View>
+          <View style={styles.progressTrack}><View style={[styles.progressFill, { width: percentageWidth(completion) }]} /></View>
           <Text style={styles.progressText}>{stats.completedTasks} پارت از {stats.totalTasks} پارت تکمیل شده</Text>
           <Text style={styles.actualNote}>زمان واقعی از جلسات تمرکز پومودوروی کامل‌شده محاسبه می‌شود؛ تیک‌زدن پارت به‌تنهایی زمان واقعی ایجاد نمی‌کند.</Text>
         </View>
@@ -73,7 +78,7 @@ export default function StatsScreen() {
                   <Text style={styles.dayName}>{labels[day.dayId]}</Text>
                   <Text style={styles.dayNumbers}>{hours(day.actualMinutes)} از {hours(day.plannedMinutes)} ساعت</Text>
                 </View>
-                <View style={styles.progressTrack}><View style={[styles.dayFill, { width: ratio + "%" }]} /></View>
+                <View style={styles.progressTrack}><View style={[styles.dayFill, { width: percentageWidth(ratio) }]} /></View>
                 <Text style={styles.dayMeta}>{day.completedTasks} از {day.totalTasks} پارت تکمیل‌شده</Text>
               </View>
             );
