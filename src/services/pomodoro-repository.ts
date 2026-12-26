@@ -1,4 +1,6 @@
 import { getDatabase } from "../database/database";
+import { getActiveWeeklyPlan } from "./weekly-plan-repository";
+import { getRemainingPomodoroSeconds, validatePomodoroDuration } from "./pomodoro-time";
 
 export type PomodoroType = "focus" | "short_break" | "long_break";
 export type PomodoroStatus = "running" | "paused" | "completed" | "cancelled";
@@ -35,7 +37,7 @@ export async function getActivePomodoro(): Promise<PomodoroSession | null> {
   if (!row) return null;
   const session = mapSession(row);
   if (session.status === "running" && session.endsAt) {
-    const remaining = Math.max(0, Math.ceil((new Date(session.endsAt).getTime() - Date.now()) / 1000));
+    const remaining = getRemainingPomodoroSeconds(session.endsAt);
     if (remaining === 0) return completePomodoro(session.id);
     return { ...session, remainingSeconds: remaining };
   }
@@ -47,6 +49,7 @@ export async function startPomodoro(
   sessionType: PomodoroType,
   durationSeconds: number
 ): Promise<PomodoroSession> {
+  validatePomodoroDuration(durationSeconds);
   const db = await getDatabase();
   const now = new Date();
   const endsAt = new Date(now.getTime() + durationSeconds * 1000);
@@ -72,7 +75,7 @@ export async function startPomodoro(
 export async function pausePomodoro(session: PomodoroSession): Promise<PomodoroSession> {
   const db = await getDatabase();
   const remaining = session.endsAt
-    ? Math.max(0, Math.ceil((new Date(session.endsAt).getTime() - Date.now()) / 1000))
+    ? getRemainingPomodoroSeconds(session.endsAt)
     : session.remainingSeconds;
   await db.runAsync(
     "UPDATE pomodoro_sessions SET status = 'paused', remaining_seconds = ?, ends_at = NULL WHERE id = ? AND status = 'running'",
@@ -82,6 +85,7 @@ export async function pausePomodoro(session: PomodoroSession): Promise<PomodoroS
 }
 
 export async function resumePomodoro(session: PomodoroSession): Promise<PomodoroSession> {
+  validatePomodoroDuration(session.remainingSeconds);
   const now = new Date();
   const endsAt = new Date(now.getTime() + session.remainingSeconds * 1000);
   const db = await getDatabase();
@@ -136,14 +140,15 @@ export async function getCompletedFocusCycles(): Promise<number> {
 
 export async function getTodayTaskOptions(): Promise<Array<{ taskKey: string; label: string }>> {
   const db = await getDatabase();
+  const activePlan = await getActiveWeeklyPlan();
+  if (!activePlan) return [];
   const jsDay = new Date().getDay();
   const dayId = (["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const)[jsDay];
   const rows = await db.getAllAsync<{ task_key: string; subject: string; part: number }>(
-    `SELECT t.task_key, t.subject, t.part FROM planned_tasks t
-     JOIN weekly_plans w ON w.week_id = t.week_id
-     WHERE t.day_id = ? AND w.week_id = (SELECT week_id FROM weekly_plans ORDER BY imported_at DESC LIMIT 1)
-     ORDER BY t.part`,
-    [dayId]
+    `SELECT task_key, subject, part FROM planned_tasks
+     WHERE day_id = ? AND week_id = ?
+     ORDER BY part`,
+    [dayId, activePlan.weekId]
   );
   return rows.map(row => ({ taskKey: row.task_key, label: `${row.subject} · پارت ${row.part}` }));
 }
