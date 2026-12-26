@@ -14,6 +14,15 @@ export async function importWeeklyPlan(plan: WeeklyPlan, replaceExisting = false
       throw new Error("این هفته از قبل وجود دارد. برای جایگزینی باید تأیید صریح انجام شود.");
     }
 
+    // Preserve completion history for tasks whose stable identity remains unchanged.
+    const previousTasks = existing
+      ? await db.getAllAsync<{ task_key: string; completed: number; actual_minutes: number }>(
+          "SELECT task_key, completed, actual_minutes FROM planned_tasks WHERE week_id = ?",
+          [plan.weekId]
+        )
+      : [];
+    const history = new Map(previousTasks.map((task) => [task.task_key, task]));
+
     if (existing) {
       await db.runAsync("DELETE FROM weekly_plans WHERE week_id = ?", [plan.weekId]);
     }
@@ -30,11 +39,13 @@ export async function importWeeklyPlan(plan: WeeklyPlan, replaceExisting = false
       );
 
       for (const task of day.tasks) {
-        const taskKey = task.id ?? `${plan.weekId}:${day.dayId}:${task.part}:${task.subject}`;
+        // Prefix IDs with weekId to prevent collisions between different weeks.
+        const taskKey = `${plan.weekId}:${task.id ?? `${day.dayId}:${task.part}:${task.subject}`}`;
+        const previous = history.get(taskKey);
         await db.runAsync(
           `INSERT INTO planned_tasks
-            (task_key, week_id, day_id, part, subject, duration_minutes, description, targets_json, question_count)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            (task_key, week_id, day_id, part, subject, duration_minutes, description, targets_json, question_count, completed, actual_minutes)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             taskKey,
             plan.weekId,
@@ -44,7 +55,9 @@ export async function importWeeklyPlan(plan: WeeklyPlan, replaceExisting = false
             task.durationMinutes,
             task.description,
             task.targets ? JSON.stringify(task.targets) : null,
-            task.questionCount ?? null
+            task.questionCount ?? null,
+            previous?.completed ?? 0,
+            previous?.actual_minutes ?? 0
           ]
         );
       }
