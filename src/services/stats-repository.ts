@@ -1,4 +1,5 @@
 import { getDatabase } from "../database/database";
+import { getActiveWeeklyPlan } from "./weekly-plan-repository";
 import type { Weekday } from "../types/weekly-plan";
 
 export interface DayStudyStats {
@@ -23,9 +24,7 @@ const DAY_ORDER: Weekday[] = ["saturday", "sunday", "monday", "tuesday", "wednes
 
 export async function getWeeklyStudyStats(): Promise<WeeklyStudyStats> {
   const db = await getDatabase();
-  const plan = await db.getFirstAsync<{ week_id: string; week_title: string }>(
-    "SELECT week_id, week_title FROM weekly_plans ORDER BY imported_at DESC LIMIT 1"
-  );
+  const plan = await getActiveWeeklyPlan();
   if (!plan) {
     return { weekId: null, weekTitle: null, days: [], plannedMinutes: 0, actualMinutes: 0, completedTasks: 0, totalTasks: 0 };
   }
@@ -45,7 +44,7 @@ export async function getWeeklyStudyStats(): Promise<WeeklyStudyStats> {
      FROM planned_tasks
      WHERE week_id = ?
      GROUP BY day_id`,
-    [plan.week_id]
+    [plan.weekId]
   );
   const byDay = new Map(rows.map(row => [row.day_id, row]));
   const days = DAY_ORDER.map(dayId => {
@@ -60,8 +59,8 @@ export async function getWeeklyStudyStats(): Promise<WeeklyStudyStats> {
   });
 
   return {
-    weekId: plan.week_id,
-    weekTitle: plan.week_title,
+    weekId: plan.weekId,
+    weekTitle: plan.weekTitle,
     days,
     plannedMinutes: days.reduce((sum, day) => sum + day.plannedMinutes, 0),
     actualMinutes: days.reduce((sum, day) => sum + day.actualMinutes, 0),
