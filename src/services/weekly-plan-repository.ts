@@ -39,8 +39,11 @@ export async function importWeeklyPlan(plan: WeeklyPlan, replaceExisting = false
     }
 
     await db.runAsync(
-      "INSERT INTO weekly_plans (week_id, week_title, schema_version, imported_at) VALUES (?, ?, ?, ?)",
-      [plan.weekId, plan.weekTitle, plan.schemaVersion, new Date().toISOString()]
+      `INSERT INTO weekly_plans
+        (week_id, week_title, schema_version, imported_at, week_start_date, week_end_date)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [plan.weekId, plan.weekTitle, plan.schemaVersion, new Date().toISOString(),
+        plan.weekStartDate ?? null, plan.weekEndDate ?? null]
     );
 
     for (const day of plan.days) {
@@ -67,16 +70,75 @@ export async function importWeeklyPlan(plan: WeeklyPlan, replaceExisting = false
   });
 }
 
-export async function listWeeklyPlans(): Promise<Array<{ weekId: string; weekTitle: string; importedAt: string }>> {
+export async function listWeeklyPlans(): Promise<Array<{
+  weekId: string; weekTitle: string; importedAt: string;
+  weekStartDate: string | null; weekEndDate: string | null;
+}>> {
   const db = await getDatabase();
-  const rows = await db.getAllAsync<{ week_id: string; week_title: string; imported_at: string }>(
-    "SELECT week_id, week_title, imported_at FROM weekly_plans ORDER BY imported_at DESC"
+  const rows = await db.getAllAsync<{
+    week_id: string; week_title: string; imported_at: string;
+    week_start_date: string | null; week_end_date: string | null;
+  }>(
+    "SELECT week_id, week_title, imported_at, week_start_date, week_end_date FROM weekly_plans ORDER BY imported_at DESC"
   );
-  return rows.map((row) => ({ weekId: row.week_id, weekTitle: row.week_title, importedAt: row.imported_at }));
+  return rows.map((row) => ({
+    weekId: row.week_id, weekTitle: row.week_title, importedAt: row.imported_at,
+    weekStartDate: row.week_start_date, weekEndDate: row.week_end_date
+  }));
+}
+
+export interface ActiveWeeklyPlan {
+  weekId: string;
+  weekTitle: string;
+  weekStartDate: string | null;
+  weekEndDate: string | null;
+}
+
+export function getLocalDateKey(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export async function getActiveWeeklyPlan(date = new Date()): Promise<ActiveWeeklyPlan | null> {
+  const db = await getDatabase();
+  const today = getLocalDateKey(date);
+  const matches = await db.getAllAsync<{
+    week_id: string; week_title: string; week_start_date: string | null; week_end_date: string | null;
+  }>(
+    `SELECT week_id, week_title, week_start_date, week_end_date
+     FROM weekly_plans
+     WHERE week_start_date IS NOT NULL AND week_end_date IS NOT NULL
+       AND week_start_date <= ? AND week_end_date >= ?
+     ORDER BY week_start_date DESC`,
+    [today, today]
+  );
+  if (matches.length > 1) {
+    throw new Error("بازه تاریخ چند برنامه با هم تداخل دارد؛ تاریخ برنامه‌ها را اصلاح کن.");
+  }
+  if (matches.length === 1) {
+    const row = matches[0];
+    return { weekId: row.week_id, weekTitle: row.week_title,
+      weekStartDate: row.week_start_date, weekEndDate: row.week_end_date };
+  }
+
+  // Backward compatibility: a single old plan can still be used until dates are added.
+  const allPlans = await db.getAllAsync<{
+    week_id: string; week_title: string; week_start_date: string | null; week_end_date: string | null;
+  }>("SELECT week_id, week_title, week_start_date, week_end_date FROM weekly_plans");
+  if (allPlans.length === 1 && !allPlans[0].week_start_date && !allPlans[0].week_end_date) {
+    const row = allPlans[0];
+    return { weekId: row.week_id, weekTitle: row.week_title,
+      weekStartDate: null, weekEndDate: null };
+  }
+  return null;
 }
 
 export async function getTasksForDay(dayId: Weekday): Promise<TodayTask[]> {
   const db = await getDatabase();
+  const activePlan = await getActiveWeeklyPlan();
+  if (!activePlan) return [];
   const rows = await db.getAllAsync<{
     task_key: string; part: number; subject: string; duration_minutes: number;
     description: string; targets_json: string | null; question_count: number | null;
@@ -85,12 +147,9 @@ export async function getTasksForDay(dayId: Weekday): Promise<TodayTask[]> {
     `SELECT t.task_key, t.part, t.subject, t.duration_minutes, t.description,
             t.targets_json, t.question_count, t.completed, t.actual_minutes
      FROM planned_tasks t
-     JOIN weekly_plans w ON w.week_id = t.week_id
-     WHERE t.day_id = ? AND w.week_id = (
-       SELECT week_id FROM weekly_plans ORDER BY imported_at DESC LIMIT 1
-     )
+     WHERE t.day_id = ? AND t.week_id = ?
      ORDER BY t.part ASC`,
-    [dayId]
+    [dayId, activePlan.weekId]
   );
   return rows.map((row) => ({
     taskKey: row.task_key,
@@ -148,14 +207,12 @@ export async function moveTaskToCatchUp(taskKey: string): Promise<void> {
 
 export async function getCatchUpTasks(weekId?: string): Promise<CatchUpTask[]> {
   const db = await getDatabase();
-  const rows = weekId
-    ? await db.getAllAsync<any>(
-        "SELECT id, source_task_key, week_id, subject, description, duration_minutes, created_at, completed FROM catch_up_tasks WHERE week_id = ? ORDER BY completed ASC, created_at ASC",
-        [weekId]
-      )
-    : await db.getAllAsync<any>(
-        "SELECT id, source_task_key, week_id, subject, description, duration_minutes, created_at, completed FROM catch_up_tasks WHERE week_id = (SELECT week_id FROM weekly_plans ORDER BY imported_at DESC LIMIT 1) ORDER BY completed ASC, created_at ASC"
-      );
+  const selectedWeekId = weekId ?? (await getActiveWeeklyPlan())?.weekId;
+  if (!selectedWeekId) return [];
+  const rows = await db.getAllAsync<any>(
+    "SELECT id, source_task_key, week_id, subject, description, duration_minutes, created_at, completed FROM catch_up_tasks WHERE week_id = ? ORDER BY completed ASC, created_at ASC",
+    [selectedWeekId]
+  );
   return rows.map((row) => ({
     id: row.id,
     sourceTaskKey: row.source_task_key,
