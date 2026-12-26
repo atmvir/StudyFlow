@@ -117,6 +117,11 @@ export default function PlannerScreen() {
           <Text style={styles.sectionTitle}>پیش‌نمایش برنامه</Text>
           <Text style={styles.planTitle}>{plan.weekTitle}</Text>
           <Text style={styles.meta}>شناسه هفته: {plan.weekId}</Text>
+          <Text style={styles.meta}>
+            بازه: {plan.weekStartDate && plan.weekEndDate
+              ? `${plan.weekStartDate} تا ${plan.weekEndDate}`
+              : "تاریخ مشخص نشده؛ در صورت وجود چند برنامه، این برنامه خودکار فعال نمی‌شود."}
+          </Text>
           <View style={styles.metrics}>
             <View style={styles.metric}><Text style={styles.metricValue}>{plan.days.length}</Text><Text style={styles.metricLabel}>روز</Text></View>
             <View style={styles.metric}><Text style={styles.metricValue}>{summary.tasks}</Text><Text style={styles.metricLabel}>پارت</Text></View>
