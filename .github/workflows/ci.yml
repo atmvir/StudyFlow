@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: write
+
 jobs:
   quality:
     runs-on: ubuntu-latest
@@ -16,8 +19,49 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install dependencies
-        run: npm install
+      - name: Generate and repair npm lockfile
+        run: |
+          npm install --package-lock-only --ignore-scripts
+          npm audit fix --package-lock-only --ignore-scripts || true
+      - name: Persist lockfile on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: add reproducible npm lockfile"
+            git push
+          fi
+      - name: Install exact locked dependencies
+        run: npm ci
+      - name: Full dependency audit
+        run: |
+          npm audit --json > npm-audit-full.json || true
+          npm audit --omit=dev --json > npm-audit-production.json || true
+          node <<'NODE'
+          const fs = require('fs');
+          for (const file of ['npm-audit-full.json', 'npm-audit-production.json']) {
+            const report = JSON.parse(fs.readFileSync(file, 'utf8'));
+            console.log('\\nDependency audit:', file);
+            console.log('Summary:', JSON.stringify(report.metadata?.vulnerabilities ?? {}));
+            for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+              const advisories = (item.via ?? []).filter(entry => typeof entry === 'object');
+              console.log(JSON.stringify({
+                name,
+                severity: item.severity,
+                direct: item.isDirect,
+                range: item.range,
+                fixAvailable: item.fixAvailable,
+                advisories: advisories.map(entry => ({
+                  title: entry.title,
+                  url: entry.url,
+                  range: entry.range
+                }))
+              }));
+            }
+          }
+          NODE
       - name: TypeScript check
         run: npm run typecheck
       - name: Unit tests
