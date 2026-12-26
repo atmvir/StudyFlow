@@ -111,6 +111,24 @@ export default function TodayScreen() {
             </Pressable>
           ))}
           <Text style={styles.hint}>برای ثبت انجام‌شدن هر پارت، روی کارت آن بزن. برای انتقال یک پارت ناتمام به جمعه، از گزینه زیر آن استفاده کن.</Text>
+          {today === "friday" ? (
+            <View style={styles.catchUpSection}>
+              <Text style={styles.sectionTitle}>فهرست جبرانی جمعه</Text>
+              <Text style={styles.catchUpIntro}>این موارد جدا از برنامه اصلی جمعه نگهداری می‌شوند و برنامه اصلی را جایگزین نمی‌کنند.</Text>
+              {catchUpTasks.length === 0 ? (
+                <Text style={styles.muted}>هنوز کاری به فهرست جبرانی این هفته اضافه نشده است.</Text>
+              ) : catchUpTasks.map(task => (
+                <Pressable key={task.id} style={styles.taskCard} onPress={() => void toggleCatchUp(task)}>
+                  <View style={[styles.checkbox, task.completed && styles.checkboxDone]}>{task.completed ? <Text style={styles.checkmark}>✓</Text> : null}</View>
+                  <View style={styles.taskContent}>
+                    <Text style={[styles.subject, task.completed && styles.strike]}>{task.subject}</Text>
+                    <Text style={styles.taskMeta}>{task.durationMinutes} دقیقه · منتقل‌شده از برنامه هفتگی</Text>
+                    {!!task.description && <Text style={styles.description}>{task.description}</Text>}
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
         </>
       )}
     </ScrollView>
