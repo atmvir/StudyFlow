@@ -64,6 +64,10 @@ jobs:
             }
           }
           NODE
+      - name: Expo dependency compatibility
+        run: npx expo install --check
+      - name: Expo Doctor
+        run: npm run doctor
       - name: TypeScript check
         run: npm run typecheck
       - name: Unit tests
