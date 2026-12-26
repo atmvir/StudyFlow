@@ -53,7 +53,7 @@ describe("StudyFlow backup validation", () => {
   });
 
   it("normalizes a legacy v1 plan by adding null calendar dates", () => {
-    const legacy = validV2Backup();
+    const legacy: any = validV2Backup();
     legacy.backupVersion = 1;
     delete (legacy.data.weekly_plans[0] as Partial<typeof legacy.data.weekly_plans[0]>).week_start_date;
     delete (legacy.data.weekly_plans[0] as Partial<typeof legacy.data.weekly_plans[0]>).week_end_date;
@@ -68,7 +68,7 @@ describe("StudyFlow backup validation", () => {
   });
 
   it("rejects a task whose parent day does not exist", () => {
-    const backup = validV2Backup();
+    const backup: any = validV2Backup();
     backup.data.planned_tasks[0].day_id = "friday";
     const result = parseStudyFlowBackup(JSON.stringify(backup));
     expect(result.success).toBe(false);
