@@ -22,7 +22,9 @@ export async function initializeDatabase(): Promise<void> {
       week_id TEXT NOT NULL UNIQUE,
       week_title TEXT NOT NULL,
       schema_version INTEGER NOT NULL,
-      imported_at TEXT NOT NULL
+      imported_at TEXT NOT NULL,
+      week_start_date TEXT,
+      week_end_date TEXT
     );
 
     CREATE TABLE IF NOT EXISTS planned_days (
@@ -81,4 +83,14 @@ export async function initializeDatabase(): Promise<void> {
       completed INTEGER NOT NULL DEFAULT 0
     );
   `);
+
+  // Upgrade databases created by earlier app versions without losing user data.
+  const weeklyPlanColumns = await db.getAllAsync<{ name: string }>("PRAGMA table_info(weekly_plans)");
+  const columnNames = new Set(weeklyPlanColumns.map(column => column.name));
+  if (!columnNames.has("week_start_date")) {
+    await db.execAsync("ALTER TABLE weekly_plans ADD COLUMN week_start_date TEXT;");
+  }
+  if (!columnNames.has("week_end_date")) {
+    await db.execAsync("ALTER TABLE weekly_plans ADD COLUMN week_end_date TEXT;");
+  }
 }
