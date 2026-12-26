@@ -1,3 +1,6 @@
+jest.mock("../../database/database", () => ({ getDatabase: jest.fn() }));
+jest.mock("../weekly-plan-repository", () => ({ getActiveWeeklyPlan: jest.fn() }));
+
 import { aggregateWeeklyStudyStats } from "../stats-repository";
 
 describe("weekly study statistics aggregation", () => {
