@@ -47,7 +47,7 @@ Supported day IDs are `saturday`, `sunday`, `monday`, `tuesday`, `wednesday`, `t
 
 ## Technology
 
-- Expo SDK 54, React Native, and TypeScript
+- Expo SDK 55, React Native 0.83, and TypeScript
 - Expo Router
 - Expo SQLite
 - Expo Notifications
@@ -63,11 +63,11 @@ npx expo-doctor
 npx expo start
 ```
 
-GitHub Actions runs the TypeScript check and Jest unit tests for pushes and pull requests targeting `main`.
+GitHub Actions uses Node 22, installs exact versions with `npm ci`, checks Expo SDK compatibility, runs Expo Doctor, TypeScript, and Jest unit tests for pushes and pull requests targeting `main`.
 
 ## Verification status
 
-Core application services and screens have been implemented, and automated unit tests cover JSON validation, calendar-week selection, Pomodoro time calculations, backup validation, and weekly statistics aggregation.
+Core application services and screens have been implemented. The SDK 55 migration has passed dependency compatibility checks, Expo Doctor, TypeScript, and 36 Jest unit tests. Automated unit tests cover JSON validation, calendar-week selection, Pomodoro time calculations, backup validation, and weekly statistics aggregation.
 
 **Not yet verified on a physical Android device:** native notifications and permission handling, background timer behavior under Android battery restrictions, JSON import/export through Android storage, restore behavior on-device, and a complete install-and-use flow from a production or preview APK. A successful CI run is not a substitute for these device tests.
 
