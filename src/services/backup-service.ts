@@ -90,7 +90,7 @@ function validateTableRows(
     const numericFields: Record<string, string[]> = {
       weekly_plans: ["id", "schema_version"],
       planned_days: ["id"],
-      planned_tasks: ["id", "part", "duration_minutes", "question_count", "completed", "actual_minutes"],
+      planned_tasks: ["id", "part", "duration_minutes", "completed", "actual_minutes"],
       pomodoro_sessions: ["id", "duration_seconds", "remaining_seconds", "actual_seconds"],
       pomodoro_state: ["id", "completed_focus_cycles"],
       catch_up_tasks: ["id", "duration_minutes", "completed"]
@@ -149,6 +149,25 @@ export function parseStudyFlowBackup(json: string): BackupValidation {
     data[table] = validateTableRows(table, source[table], errors);
   });
 
+  const isValidIsoDate = (value: unknown): value is string =>
+    typeof value === "string" &&
+    /^\\d{4}-\\d{2}-\\d{2}$/.test(value) &&
+    Number.isFinite(Date.parse(value + "T00:00:00Z")) &&
+    new Date(value + "T00:00:00Z").toISOString().slice(0, 10) === value;
+
+  data.weekly_plans.forEach((row, index) => {
+    const start = row.week_start_date;
+    const end = row.week_end_date;
+    if (start === null && end === null) return;
+    if (!isValidIsoDate(start) || !isValidIsoDate(end)) {
+      errors.push(`weekly_plans[${index}] تاریخ شروع یا پایان نامعتبر دارد.`);
+      return;
+    }
+    const span = (Date.parse(end + "T00:00:00Z") - Date.parse(start + "T00:00:00Z")) / 86400000;
+    if (span !== 6 || new Date(start + "T00:00:00Z").getUTCDay() !== 6) {
+      errors.push(`weekly_plans[${index}] باید بازه‌ای از شنبه تا جمعه داشته باشد.`);
+    }
+  });
   if (data.pomodoro_state.length !== 1 || data.pomodoro_state[0]?.id !== 1) {
     errors.push("وضعیت پومودورو باید دقیقاً یک رکورد معتبر داشته باشد.");
   }
@@ -156,6 +175,10 @@ export function parseStudyFlowBackup(json: string): BackupValidation {
   if (weekIds.size !== data.weekly_plans.length) errors.push("شناسه هفته تکراری است.");
   if (data.planned_days.some(row => !weekIds.has(row.week_id as string))) errors.push("روزهایی وجود دارند که برنامه هفتگی متناظر ندارند.");
   const dayKeys = new Set(data.planned_days.map(row => `${row.week_id}::${row.day_id}`));
+  if (dayKeys.size !== data.planned_days.length) errors.push("روز تکراری در فایل پشتیبان وجود دارد.");
+  if (data.catch_up_tasks.some(row => !weekIds.has(row.week_id as string))) errors.push("وظایف جبرانی به برنامه هفتگی ناموجود متصل هستند.");
+  const catchUpKeys = new Set(data.catch_up_tasks.map(row => row.source_task_key));
+  if (catchUpKeys.size !== data.catch_up_tasks.length) errors.push("شناسه وظیفه جبرانی تکراری است.");
   if (data.planned_tasks.some(row => !dayKeys.has(`${row.week_id}::${row.day_id}`))) errors.push("پارت‌هایی وجود دارند که روز متناظر ندارند.");
   const taskKeys = new Set(data.planned_tasks.map(row => row.task_key));
   if (taskKeys.size !== data.planned_tasks.length) errors.push("شناسه پارت تکراری است.");
