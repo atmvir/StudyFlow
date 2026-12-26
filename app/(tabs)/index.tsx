@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import type { Weekday } from "../../src/types/weekly-plan";
-import { getTasksForDay, setTaskCompleted, type TodayTask } from "../../src/services/weekly-plan-repository";
+import { getTasksForDay, getCatchUpTasks, moveTaskToCatchUp, setCatchUpTaskCompleted, setTaskCompleted, type CatchUpTask, type TodayTask } from "../../src/services/weekly-plan-repository";
 
 const weekdays: Weekday[] = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const weekdayLabels: Record<Weekday, string> = {
@@ -13,6 +13,7 @@ const weekdayLabels: Record<Weekday, string> = {
 export default function TodayScreen() {
   const today = weekdays[new Date().getDay()];
   const [tasks, setTasks] = useState<TodayTask[]>([]);
+  const [catchUpTasks, setCatchUpTasks] = useState<CatchUpTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -20,7 +21,9 @@ export default function TodayScreen() {
     setLoading(true);
     setError("");
     try {
-      setTasks(await getTasksForDay(today));
+      const [daily, catchUp] = await Promise.all([getTasksForDay(today), getCatchUpTasks()]);
+      setTasks(daily);
+      setCatchUpTasks(today === "friday" ? catchUp : []);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "دریافت برنامه امروز ناموفق بود.");
     } finally {
@@ -38,6 +41,33 @@ export default function TodayScreen() {
     } catch (cause) {
       setTasks((current) => current.map((item) => item.taskKey === task.taskKey ? { ...item, completed: task.completed } : item));
       setError(cause instanceof Error ? cause.message : "ذخیره وضعیت پارت ناموفق بود.");
+    }
+  }
+
+  async function queueCatchUp(task: TodayTask) {
+    Alert.alert(
+      "انتقال به جبرانی جمعه",
+      `«${task.subject} · پارت ${task.part}» به فهرست جبرانی اضافه شود؟ برنامه اصلی تغییر نمی‌کند.`,
+      [
+        { text: "انصراف", style: "cancel" },
+        { text: "انتقال", onPress: () => {
+          void moveTaskToCatchUp(task.taskKey).then(async () => {
+            setError("");
+            if (today === "friday") setCatchUpTasks(await getCatchUpTasks());
+            Alert.alert("ثبت شد", "پارت به فهرست جبرانی جمعه اضافه شد.");
+          }).catch(cause => setError(cause instanceof Error ? cause.message : "انتقال پارت ناموفق بود."));
+        }}
+      ]
+    );
+  }
+
+  async function toggleCatchUp(task: CatchUpTask) {
+    const next = !task.completed;
+    setCatchUpTasks(current => current.map(item => item.id === task.id ? { ...item, completed: next } : item));
+    try { await setCatchUpTaskCompleted(task.id, next); }
+    catch (cause) {
+      setCatchUpTasks(current => current.map(item => item.id === task.id ? { ...item, completed: task.completed } : item));
+      setError(cause instanceof Error ? cause.message : "ذخیره وضعیت جبرانی ناموفق بود.");
     }
   }
 
@@ -76,10 +106,11 @@ export default function TodayScreen() {
                 <Text style={styles.taskMeta}>پارت {task.part} · {task.durationMinutes} دقیقه{task.questionCount !== null ? ` · ${task.questionCount} تست/سؤال` : ""}</Text>
                 {!!task.description && <Text style={styles.description}>{task.description}</Text>}
                 {!!task.targets.length && <Text style={styles.targets}>{task.targets.join("، ")}</Text>}
+                {!task.completed && <Pressable style={styles.moveButton} onPress={() => void queueCatchUp(task)}><Text style={styles.moveButtonText}>انتقال به جبرانی جمعه</Text></Pressable>}
               </View>
             </Pressable>
           ))}
-          <Text style={styles.hint}>برای ثبت انجام‌شدن هر پارت، روی کارت آن بزن.</Text>
+          <Text style={styles.hint}>برای ثبت انجام‌شدن هر پارت، روی کارت آن بزن. برای انتقال یک پارت ناتمام به جمعه، از گزینه زیر آن استفاده کن.</Text>
         </>
       )}
     </ScrollView>
@@ -115,5 +146,9 @@ const styles = StyleSheet.create({
   taskMeta: { marginTop: 5, color: "#2563EB", textAlign: "right", fontSize: 12, fontWeight: "600" },
   description: { marginTop: 7, color: "#475569", lineHeight: 21, textAlign: "right" },
   targets: { marginTop: 5, color: "#64748B", textAlign: "right", fontSize: 12 },
-  hint: { marginTop: 12, color: "#94A3B8", fontSize: 12, textAlign: "center" }
+  hint: { marginTop: 12, color: "#94A3B8", fontSize: 12, textAlign: "center" },
+  moveButton: { alignSelf: "flex-end", marginTop: 10, paddingVertical: 7, paddingHorizontal: 10, backgroundColor: "#FFF7ED", borderRadius: 8 },
+  moveButtonText: { color: "#C2410C", fontSize: 12, fontWeight: "700" },
+  catchUpSection: { marginTop: 30, padding: 16, backgroundColor: "#FFFBEB", borderRadius: 16, borderWidth: 1, borderColor: "#FDE68A" },
+  catchUpIntro: { color: "#92400E", textAlign: "right", lineHeight: 21, fontSize: 12, marginBottom: 10 }
 });
