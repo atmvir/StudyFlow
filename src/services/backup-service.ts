@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getDatabase } from "../database/database";
 import { getRoutineRemindersEnabled, setRoutineRemindersEnabled } from "./routine-reminders";
 
-export const BACKUP_VERSION = 1;
+export const BACKUP_VERSION = 2;
 const ROUTINE_REMINDERS_KEY = "studyflow.problem-routine-reminders.enabled";
 
 type SqlValue = string | number | null;
@@ -80,7 +80,7 @@ function validateTableRows(
       catch_up_tasks: ["source_task_key", "week_id", "subject", "description", "created_at"]
     };
     const nullableStringFields: Record<string, string[]> = {
-      weekly_plans: [],
+      weekly_plans: ["week_start_date", "week_end_date"],
       planned_days: [],
       planned_tasks: ["targets_json"],
       pomodoro_sessions: ["task_key", "started_at", "ends_at", "completed_at"],
