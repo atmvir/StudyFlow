@@ -9,7 +9,7 @@ type SqlValue = string | number | null;
 type Row = Record<string, unknown>;
 
 export interface StudyFlowBackup {
-  backupVersion: 1;
+  backupVersion: 2;
   app: "StudyFlow";
   exportedAt: string;
   preferences: { routineRemindersEnabled: boolean };
@@ -30,7 +30,7 @@ export interface BackupValidation {
 }
 
 const TABLE_COLUMNS: Record<keyof StudyFlowBackup["data"], string[]> = {
-  weekly_plans: ["id", "week_id", "week_title", "schema_version", "imported_at"],
+  weekly_plans: ["id", "week_id", "week_title", "schema_version", "imported_at", "week_start_date", "week_end_date"],
   planned_days: ["id", "week_id", "day_id"],
   planned_tasks: ["id", "task_key", "week_id", "day_id", "part", "subject", "duration_minutes", "description", "targets_json", "question_count", "completed", "actual_minutes"],
   pomodoro_sessions: ["id", "task_key", "session_type", "status", "duration_seconds", "remaining_seconds", "started_at", "ends_at", "completed_at", "actual_seconds", "created_at"],
@@ -129,7 +129,7 @@ export function parseStudyFlowBackup(json: string): BackupValidation {
   }
   if (!isRecord(input)) return { success: false, errors: ["ساختار فایل پشتیبان نامعتبر است."] };
   const errors: string[] = [];
-  if (input.backupVersion !== BACKUP_VERSION) errors.push("نسخه فایل پشتیبان پشتیبانی نمی‌شود.");
+  if (input.backupVersion !== 1 && input.backupVersion !== BACKUP_VERSION) errors.push("نسخه فایل پشتیبان پشتیبانی نمی‌شود.");
   if (input.app !== "StudyFlow") errors.push("این فایل متعلق به StudyFlow نیست.");
   if (!isRecord(input.preferences) || typeof input.preferences.routineRemindersEnabled !== "boolean") {
     errors.push("تنظیمات یادآورها در فایل پشتیبان نامعتبر است.");
@@ -138,6 +138,12 @@ export function parseStudyFlowBackup(json: string): BackupValidation {
   if (errors.length) return { success: false, errors };
 
   const source = input.data as Row;
+  // Version 1 backups predate explicit calendar dates.
+  if (input.backupVersion === 1 && Array.isArray(source.weekly_plans)) {
+    source.weekly_plans = source.weekly_plans.map((row: unknown) =>
+      isRecord(row) ? { ...row, week_start_date: null, week_end_date: null } : row
+    );
+  }
   const data = {} as StudyFlowBackup["data"];
   (Object.keys(TABLE_COLUMNS) as Array<keyof StudyFlowBackup["data"]>).forEach(table => {
     data[table] = validateTableRows(table, source[table], errors);
@@ -168,7 +174,7 @@ export function parseStudyFlowBackup(json: string): BackupValidation {
   return {
     success: true,
     data: {
-      backupVersion: 1,
+      backupVersion: 2,
       app: "StudyFlow",
       exportedAt: typeof input.exportedAt === "string" ? input.exportedAt : "",
       preferences: { routineRemindersEnabled: (input.preferences as Row).routineRemindersEnabled as boolean },
