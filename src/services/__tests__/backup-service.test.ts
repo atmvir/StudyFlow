@@ -76,7 +76,7 @@ describe("StudyFlow backup validation", () => {
   });
 
   it("rejects a week with an invalid date range", () => {
-    const backup = validV2Backup();
+    const backup: any = validV2Backup();
     backup.data.weekly_plans[0].week_end_date = "2027-01-03";
     const result = parseStudyFlowBackup(JSON.stringify(backup));
     expect(result.success).toBe(false);
@@ -84,7 +84,7 @@ describe("StudyFlow backup validation", () => {
   });
 
   it("rejects dangling catch-up weeks", () => {
-    const backup = validV2Backup();
+    const backup: any = validV2Backup();
     backup.data.catch_up_tasks.push({
       id: 1,
       source_task_key: "orphan-task",
