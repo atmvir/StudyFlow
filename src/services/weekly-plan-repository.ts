@@ -112,3 +112,63 @@ export async function setTaskCompleted(taskKey: string, completed: boolean): Pro
     [completed ? 1 : 0, taskKey]
   );
 }
+
+
+export interface CatchUpTask {
+  id: number;
+  sourceTaskKey: string;
+  weekId: string;
+  subject: string;
+  description: string;
+  durationMinutes: number;
+  createdAt: string;
+  completed: boolean;
+}
+
+export async function moveTaskToCatchUp(taskKey: string): Promise<void> {
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    const task = await db.getFirstAsync<{
+      task_key: string; week_id: string; subject: string;
+      description: string; duration_minutes: number; completed: number;
+    }>(
+      "SELECT task_key, week_id, subject, description, duration_minutes, completed FROM planned_tasks WHERE task_key = ?",
+      [taskKey]
+    );
+    if (!task) throw new Error("پارت موردنظر پیدا نشد.");
+    if (task.completed === 1) throw new Error("پارت تکمیل‌شده را نمی‌توان به فهرست جبرانی منتقل کرد.");
+    await db.runAsync(
+      `INSERT OR IGNORE INTO catch_up_tasks
+       (source_task_key, week_id, subject, description, duration_minutes, created_at, completed)
+       VALUES (?, ?, ?, ?, ?, ?, 0)`,
+      [task.task_key, task.week_id, task.subject, task.description, task.duration_minutes, new Date().toISOString()]
+    );
+  });
+}
+
+export async function getCatchUpTasks(weekId?: string): Promise<CatchUpTask[]> {
+  const db = await getDatabase();
+  const rows = weekId
+    ? await db.getAllAsync<any>(
+        "SELECT id, source_task_key, week_id, subject, description, duration_minutes, created_at, completed FROM catch_up_tasks WHERE week_id = ? ORDER BY completed ASC, created_at ASC",
+        [weekId]
+      )
+    : await db.getAllAsync<any>(
+        "SELECT id, source_task_key, week_id, subject, description, duration_minutes, created_at, completed FROM catch_up_tasks WHERE week_id = (SELECT week_id FROM weekly_plans ORDER BY imported_at DESC LIMIT 1) ORDER BY completed ASC, created_at ASC"
+      );
+  return rows.map((row) => ({
+    id: row.id,
+    sourceTaskKey: row.source_task_key,
+    weekId: row.week_id,
+    subject: row.subject,
+    description: row.description,
+    durationMinutes: row.duration_minutes,
+    createdAt: row.created_at,
+    completed: row.completed === 1
+  }));
+}
+
+export async function setCatchUpTaskCompleted(id: number, completed: boolean): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync("UPDATE catch_up_tasks SET completed = ? WHERE id = ?", [completed ? 1 : 0, id]);
+}
